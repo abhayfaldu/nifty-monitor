@@ -49,7 +49,88 @@ try:
 
     print("\nJSON SUCCESS\n")
 
-    print(json.dumps(data, indent=2)[:5000])
+    # Optional raw JSON preview
+    print(json.dumps(data, indent=2)[:3000])
+
+    # -----------------------------------------
+    # OPTION CHAIN PROCESSING STARTS HERE
+    # -----------------------------------------
+
+    records = data["records"]["data"]
+
+    call_volume_data = []
+    put_volume_data = []
+
+    for item in records:
+
+        strike = item["strikePrice"]
+
+        ce = item.get("CE", {})
+        pe = item.get("PE", {})
+
+        # CALL DATA
+        call_volume_data.append({
+            "strike": strike,
+            "volume": ce.get("totalTradedVolume", 0),
+            "oi": ce.get("openInterest", 0),
+            "ltp": ce.get("lastPrice", 0),
+        })
+
+        # PUT DATA
+        put_volume_data.append({
+            "strike": strike,
+            "volume": pe.get("totalTradedVolume", 0),
+            "oi": pe.get("openInterest", 0),
+            "ltp": pe.get("lastPrice", 0),
+        })
+
+    # -----------------------------------------
+    # SORT BY VOLUME DESCENDING
+    # -----------------------------------------
+
+    top_calls = sorted(
+        call_volume_data,
+        key=lambda x: x["volume"],
+        reverse=True
+    )[:3]
+
+    top_puts = sorted(
+        put_volume_data,
+        key=lambda x: x["volume"],
+        reverse=True
+    )[:3]
+
+    # -----------------------------------------
+    # PRINT RESULTS
+    # -----------------------------------------
+
+    print("\n")
+    print("=" * 50)
+    print("TOP 3 CALL VOLUME")
+    print("=" * 50)
+
+    for row in top_calls:
+
+        print(
+            f"Strike: {row['strike']} | "
+            f"Volume: {row['volume']} | "
+            f"OI: {row['oi']} | "
+            f"LTP: {row['ltp']}"
+        )
+
+    print("\n")
+    print("=" * 50)
+    print("TOP 3 PUT VOLUME")
+    print("=" * 50)
+
+    for row in top_puts:
+
+        print(
+            f"Strike: {row['strike']} | "
+            f"Volume: {row['volume']} | "
+            f"OI: {row['oi']} | "
+            f"LTP: {row['ltp']}"
+        )
 
 except Exception as e:
 
