@@ -24,11 +24,11 @@ EXPIRIES = [
     "12-May-2026",
     "19-May-2026",
     "26-May-2026",
-    "30-Jun-2026",
+    "02-Jun-2026",
 ]
 
 # CHANGE THIS AS NEEDED
-REFRESH_INTERVAL_SECONDS = 10
+REFRESH_INTERVAL_SECONDS = 3 * 60
 
 session = requests.Session()
 
@@ -257,7 +257,7 @@ def display_results(
     print_rows(top_puts)
 
 
-def process_option_chain():
+def fetch_snapshot():
 
     expiry, data = get_working_expiry()
 
@@ -270,15 +270,24 @@ def process_option_chain():
 
     call_volume_data, put_volume_data = extract_volume_data(records)
 
-    top_calls = get_top_3_by_volume(call_volume_data)
+    return {
+        "expiry": expiry,
+        "spot_price": spot_price,
+        "top_calls": get_top_3_by_volume(call_volume_data),
+        "top_puts": get_top_3_by_volume(put_volume_data),
+        "refreshed_at": datetime.now(),
+    }
 
-    top_puts = get_top_3_by_volume(put_volume_data)
+
+def process_option_chain():
+
+    snapshot = fetch_snapshot()
 
     display_results(
-        top_calls=top_calls,
-        top_puts=top_puts,
-        spot_price=spot_price,
-        expiry=expiry
+        top_calls=snapshot["top_calls"],
+        top_puts=snapshot["top_puts"],
+        spot_price=snapshot["spot_price"],
+        expiry=snapshot["expiry"],
     )
 
 

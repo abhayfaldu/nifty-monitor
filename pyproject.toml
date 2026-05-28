@@ -8,5 +8,6 @@ dependencies = [
     "pandas>=2.3.3",
     "playwright>=1.59.0",
     "requests>=2.33.1",
+    "streamlit>=1.44.0",
     "tabulate>=0.10.0",
 ]
