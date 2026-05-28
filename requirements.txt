@@ -1,0 +1,4 @@
+# Runtime deps for Streamlit Cloud / pip-based deploys (keep in sync with pyproject.toml)
+pandas>=2.3.3
+requests>=2.33.1
+streamlit>=1.44.0

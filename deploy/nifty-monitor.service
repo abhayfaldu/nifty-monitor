@@ -19,7 +19,7 @@ WorkingDirectory=/home/ubuntu/python
 Environment=MARKET_TIMEZONE=Asia/Kolkata
 Environment=MARKET_OPEN_HOUR=9
 Environment=MARKET_CLOSE_HOUR=16
-ExecStart=/home/ubuntu/.local/bin/uv run streamlit run ui.py --server.port 8501 --server.address 0.0.0.0
+ExecStart=/home/ubuntu/.local/bin/uv run streamlit run ui.py --server.port 8501 --server.address 127.0.0.1
 Restart=on-failure
 RestartSec=30
 
