@@ -1,0 +1,27 @@
+# systemd unit — run on your server after adjusting paths and user.
+#
+# Install:
+#   sudo cp deploy/nifty-monitor.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now nifty-monitor.service
+#
+# The process stays up 24/7 but only fetches NSE data Mon–Fri, 09:00–16:00 IST.
+
+[Unit]
+Description=NIFTY option chain monitor (market hours only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/python
+Environment=MARKET_TIMEZONE=Asia/Kolkata
+Environment=MARKET_OPEN_HOUR=9
+Environment=MARKET_CLOSE_HOUR=16
+ExecStart=/home/ubuntu/.local/bin/uv run streamlit run ui.py --server.port 8501 --server.address 0.0.0.0
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

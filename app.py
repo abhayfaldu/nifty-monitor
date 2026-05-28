@@ -2,6 +2,13 @@ import requests
 import time
 from datetime import datetime
 
+from market_hours import (
+    is_market_open,
+    market_hours_label,
+    market_status_message,
+    sleep_until_market_open,
+)
+
 BASE_URL = "https://www.nseindia.com"
 
 BASE_API_URL = (
@@ -295,6 +302,12 @@ def countdown(seconds):
 
     while seconds > 0:
 
+        if not is_market_open():
+
+            log("Market closed — stopping countdown until next session.")
+
+            return
+
         mins, secs = divmod(seconds, 60)
 
         timer = f"{mins:02d}:{secs:02d}"
@@ -314,9 +327,22 @@ def countdown(seconds):
 
 def main():
 
-    initialize_session()
+    log(
+        f"Scheduler active: refresh only during "
+        f"{market_hours_label()}."
+    )
 
     while True:
+
+        if not is_market_open():
+
+            sleep_until_market_open(log_fn=log)
+
+            log("Market open — starting session.")
+
+            initialize_session()
+
+            continue
 
         try:
 
@@ -325,6 +351,12 @@ def main():
         except Exception as e:
 
             log(f"ERROR: {str(e)}")
+
+        if not is_market_open():
+
+            log("Market session ended for today.")
+
+            continue
 
         countdown(REFRESH_INTERVAL_SECONDS)
 

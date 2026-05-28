@@ -1,0 +1,25 @@
+# systemd unit for the CLI poller (no browser required).
+#
+# Install:
+#   sudo cp deploy/nifty-cli.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now nifty-cli.service
+
+[Unit]
+Description=NIFTY option chain CLI poller (Mon-Fri market hours only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/python
+Environment=MARKET_TIMEZONE=Asia/Kolkata
+Environment=MARKET_OPEN_HOUR=9
+Environment=MARKET_CLOSE_HOUR=16
+ExecStart=/home/ubuntu/.local/bin/uv run python app.py
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
