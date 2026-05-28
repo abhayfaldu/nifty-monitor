@@ -1,139 +1,325 @@
 import requests
-import json
+import time
+from datetime import datetime
 
 BASE_URL = "https://www.nseindia.com"
 
-API_URL = "https://www.nseindia.com/api/option-chain-v3?type=Indices&symbol=NIFTY&expiry=12-May-2026"
+BASE_API_URL = (
+    "https://www.nseindia.com/api/option-chain-v3"
+    "?type=Indices&symbol=NIFTY"
+)
 
-headers = {
+HEADERS = {
     "User-Agent": (
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/136.0.0.0 Safari/537.36"
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:150.0) "
+        "Gecko/20100101 Firefox/150.0"
     ),
-    "Accept": "application/json",
+    "Accept": "*/*",
     "Accept-Language": "en-US,en;q=0.9",
     "Referer": "https://www.nseindia.com/option-chain",
     "Connection": "keep-alive",
 }
 
+EXPIRIES = [
+    "12-May-2026",
+    "19-May-2026",
+    "26-May-2026",
+    "30-Jun-2026",
+]
+
+# CHANGE THIS AS NEEDED
+REFRESH_INTERVAL_SECONDS = 10
+
 session = requests.Session()
 
-print("Getting cookies...")
+def log(message):
 
-home = session.get(
-    BASE_URL,
-    headers=headers,
-    timeout=30
-)
+    current_time = datetime.now().strftime("%H:%M:%S")
 
-print("Home status:", home.status_code)
+    print(f"[{current_time}] {message}", flush=True)
 
-print("Calling API...")
+def get_working_expiry():
 
-response = session.get(
-    API_URL,
-    headers=headers,
-    timeout=30
-)
+    for expiry in EXPIRIES:
 
-print("API status:", response.status_code)
+        log(f"Trying expiry: {expiry}")
 
-print("\nRAW TEXT:\n")
+        api_url = (
+            "https://www.nseindia.com/api/option-chain-v3"
+            f"?type=Indices&symbol=NIFTY&expiry={expiry}"
+        )
 
-print(response.text[:2000])
+        try:
 
-try:
+            response = session.get(
+                api_url,
+                headers=HEADERS,
+                timeout=30
+            )
 
-    data = response.json()
+            data = response.json()
 
-    print("\nJSON SUCCESS\n")
+            if (
+                "records" in data and
+                data["records"].get("data")
+            ):
 
-    # Optional raw JSON preview
-    print(json.dumps(data, indent=2)[:3000])
+                log(f"Working expiry found: {expiry}")
 
-    # -----------------------------------------
-    # OPTION CHAIN PROCESSING STARTS HERE
-    # -----------------------------------------
+                return expiry, data
 
-    records = data["records"]["data"]
+        except Exception as e:
+
+            log(f"Failed expiry {expiry}: {str(e)}")
+
+    raise Exception("No working expiry found")
+
+def initialize_session():
+
+    log("Initializing NSE session...")
+
+    try:
+
+        response = session.get(
+            BASE_URL,
+            headers=HEADERS,
+            timeout=30
+        )
+
+        log(f"Home page status: {response.status_code}")
+
+    except Exception as e:
+
+        log(f"Session init failed: {str(e)}")
+
+
+def fetch_json(url):
+
+    response = session.get(
+        url,
+        headers=HEADERS,
+        timeout=30
+    )
+
+    log(f"API status: {response.status_code}")
+
+    return response.json()
+
+
+def get_nearest_expiry():
+
+    log("Fetching available expiry dates...")
+
+    data = fetch_json(BASE_API_URL)
+
+    if "records" not in data:
+
+        raise Exception(
+            f"Invalid response while fetching expiries: {data}"
+        )
+
+    expiry_dates = data["records"].get("expiryDates", [])
+
+    if not expiry_dates:
+
+        raise Exception("No expiry dates found")
+
+    nearest_expiry = expiry_dates[0]
+
+    log(f"Nearest expiry: {nearest_expiry}")
+
+    return nearest_expiry
+
+
+def build_expiry_url(expiry):
+
+    return (
+        f"{BASE_API_URL}"
+        f"&expiry={expiry}"
+    )
+
+
+def fetch_option_chain_data():
+
+    nearest_expiry = get_nearest_expiry()
+
+    api_url = build_expiry_url(nearest_expiry)
+
+    log(f"Fetching option chain for expiry: {nearest_expiry}")
+
+    data = fetch_json(api_url)
+
+    return data
+
+
+def extract_volume_data(records):
 
     call_volume_data = []
     put_volume_data = []
 
     for item in records:
 
-        strike = item["strikePrice"]
+        strike = item.get("strikePrice", 0)
 
         ce = item.get("CE", {})
         pe = item.get("PE", {})
 
-        # CALL DATA
         call_volume_data.append({
             "strike": strike,
             "volume": ce.get("totalTradedVolume", 0),
             "oi": ce.get("openInterest", 0),
             "ltp": ce.get("lastPrice", 0),
+            "change_oi": ce.get("changeinOpenInterest", 0),
         })
 
-        # PUT DATA
         put_volume_data.append({
             "strike": strike,
             "volume": pe.get("totalTradedVolume", 0),
             "oi": pe.get("openInterest", 0),
             "ltp": pe.get("lastPrice", 0),
+            "change_oi": pe.get("changeinOpenInterest", 0),
         })
 
-    # -----------------------------------------
-    # SORT BY VOLUME DESCENDING
-    # -----------------------------------------
+    return call_volume_data, put_volume_data
 
-    top_calls = sorted(
-        call_volume_data,
+
+def get_top_3_by_volume(data):
+
+    filtered = [
+        item for item in data
+        if item["volume"] > 0
+    ]
+
+    return sorted(
+        filtered,
         key=lambda x: x["volume"],
         reverse=True
     )[:3]
 
-    top_puts = sorted(
-        put_volume_data,
-        key=lambda x: x["volume"],
-        reverse=True
-    )[:3]
 
-    # -----------------------------------------
-    # PRINT RESULTS
-    # -----------------------------------------
+def print_section_title(title):
 
-    print("\n")
-    print("=" * 50)
-    print("TOP 3 CALL VOLUME")
-    print("=" * 50)
+    print("\n" + "=" * 80)
 
-    for row in top_calls:
+    print(title)
+
+    print("=" * 80)
+
+
+def print_rows(rows):
+
+    if not rows:
+
+        print("NO DATA")
+
+        return
+
+    for row in rows:
 
         print(
             f"Strike: {row['strike']} | "
             f"Volume: {row['volume']} | "
             f"OI: {row['oi']} | "
+            f"Change OI: {row['change_oi']} | "
             f"LTP: {row['ltp']}"
         )
 
-    print("\n")
-    print("=" * 50)
-    print("TOP 3 PUT VOLUME")
-    print("=" * 50)
 
-    for row in top_puts:
+def display_results(
+    top_calls,
+    top_puts,
+    spot_price,
+    expiry
+):
+
+    print("\n\n")
+    print("#" * 80)
+
+    print(
+        f"REFRESH TIME: "
+        f"{datetime.now().strftime('%H:%M:%S')}"
+    )
+
+    print("#" * 80)
+
+    print_section_title(
+        f"NIFTY OPTION CHAIN | "
+        f"SPOT PRICE: {spot_price} | "
+        f"EXPIRY: {expiry}"
+    )
+
+    print_section_title("TOP 3 CALL VOLUME")
+
+    print_rows(top_calls)
+
+    print_section_title("TOP 3 PUT VOLUME")
+
+    print_rows(top_puts)
+
+
+def process_option_chain():
+
+    expiry, data = get_working_expiry()
+
+    records = data["records"]["data"]
+
+    spot_price = data["records"].get(
+        "underlyingValue",
+        0
+    )
+
+    call_volume_data, put_volume_data = extract_volume_data(records)
+
+    top_calls = get_top_3_by_volume(call_volume_data)
+
+    top_puts = get_top_3_by_volume(put_volume_data)
+
+    display_results(
+        top_calls=top_calls,
+        top_puts=top_puts,
+        spot_price=spot_price,
+        expiry=expiry
+    )
+
+
+def countdown(seconds):
+
+    while seconds > 0:
+
+        mins, secs = divmod(seconds, 60)
+
+        timer = f"{mins:02d}:{secs:02d}"
 
         print(
-            f"Strike: {row['strike']} | "
-            f"Volume: {row['volume']} | "
-            f"OI: {row['oi']} | "
-            f"LTP: {row['ltp']}"
+            f"\rNext refresh in: {timer}",
+            end="",
+            flush=True
         )
 
-except Exception as e:
+        time.sleep(1)
 
-    print("\nJSON FAILED")
+        seconds -= 1
 
-    print(str(e))
+    print()
+
+
+def main():
+
+    initialize_session()
+
+    while True:
+
+        try:
+
+            process_option_chain()
+
+        except Exception as e:
+
+            log(f"ERROR: {str(e)}")
+
+        countdown(REFRESH_INTERVAL_SECONDS)
+
+
+if __name__ == "__main__":
+
+    main()
